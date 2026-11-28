@@ -118,8 +118,9 @@ if (!token) {
 
 // Afficher le nom de l'utilisateur
 const user = JSON.parse(localStorage.getItem('clikpay_user') || '{}');
-if (user.firstName) {
-  document.getElementById('userName').textContent = `Bienvenue ${user.firstName} !`;
+if (user.pseudo || user.firstName || user.email) {
+  const name = user.pseudo || user.firstName || user.email.split('@')[0];
+  document.getElementById('userName').textContent = `Bienvenue ${name} !`;
 }
 </script>
 </body>

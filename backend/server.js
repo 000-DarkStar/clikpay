@@ -14,6 +14,7 @@ import statsRoutes from './routes/stats.js';
 import redirectRoutes from './routes/redirect.js';
 import supportRoutes from './routes/support.js';
 import adminRoutes from './routes/admin.js';
+import { supabaseAdmin } from './config/supabase.js';
 
 // Import de la configuration Passport
 import './config/passport.js';
@@ -120,6 +121,26 @@ app.use((err, req, res, next) => {
     message: process.env.NODE_ENV === 'development' ? err.message : undefined
   });
 });
+
+// Bootstrap serveur pour attribuer les rôles admin uniquement via l’environnement Render
+if (process.env.RENDER) {
+  const adminEmails = (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map(email => email.trim().toLowerCase())
+    .filter(Boolean);
+
+  async function bootstrapAdmins() {
+    if (!supabaseAdmin || !adminEmails.length) return;
+    for (const email of adminEmails) {
+      await supabaseAdmin
+        .from('users')
+        .update({ role: 'superadmin' })
+        .eq('email', email);
+    }
+  }
+
+  bootstrapAdmins().catch(error => console.error('Admin bootstrap error:', error));
+}
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);

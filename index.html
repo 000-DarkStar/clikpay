@@ -207,9 +207,20 @@ document.addEventListener('DOMContentLoaded', async function() {
     userName.textContent = name;
     userEmail.textContent = user.email;
 
+    if (user.role === 'admin' || user.role === 'superadmin') {
+      const dropdown = document.querySelector('.user-dropdown');
+      const divider = dropdown?.querySelector('.user-dropdown-divider:last-of-type');
+      if (dropdown && !dropdown.querySelector('a[href="/dashboard/admin.html"]')) {
+        const adminLink = document.createElement('a');
+        adminLink.href = '/dashboard/admin.html';
+        adminLink.className = 'user-dropdown-item';
+        adminLink.innerHTML = '<i class="fa-solid fa-shield-halved"></i><span>Administration</span>';
+        dropdown.insertBefore(adminLink, divider || null);
+      }
+    }
+
     const menuTrigger = document.querySelector('.user-menu-trigger');
-    const dropdown = document.querySelector('.user-dropdown');
-    if (menuTrigger && dropdown) {
+    if (menuTrigger) {
       menuTrigger.addEventListener('click', function(e) {
         e.stopPropagation();
         menuTrigger.classList.toggle('active');

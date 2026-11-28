@@ -11,13 +11,14 @@ function showNotification(message, duration = 2000) {
     top: -100px;
     left: 50%;
     transform: translateX(-50%);
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
+    background: #ffffff;
+    color: #111111;
     padding: 16px 32px;
     border-radius: 8px;
     font-weight: 600;
     font-size: 15px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.18);
     z-index: 10000;
     transition: top 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
   `;
@@ -42,7 +43,7 @@ function showNotification(message, duration = 2000) {
 const justLoggedIn = sessionStorage.getItem('just_logged_in');
 if (justLoggedIn === 'true') {
   const user = JSON.parse(localStorage.getItem('clikpay_user') || '{}');
-  const name = user.firstName || 'utilisateur';
+  const name = user.pseudo || user.firstName || user.email?.split('@')[0] || 'Utilisateur';
   showNotification(`Bienvenue ${name} !`);
   sessionStorage.removeItem('just_logged_in');
 }
