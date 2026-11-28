@@ -127,9 +127,10 @@ document.getElementById('discordBtn').addEventListener('click', async () => {
 
 const oauthError = new URLSearchParams(window.location.search).get('error');
 if (oauthError) {
-  alert(oauthError === 'google_auth_failed'
-    ? 'La connexion Google a échoué. Vérifiez la configuration OAuth Google puis réessayez.'
-    : 'Une erreur est survenue pendant la connexion OAuth.');
+  const reason = new URLSearchParams(window.location.search).get('reason');
+  alert(reason
+    ? `La connexion Google a échoué (${reason}). Vérifiez la configuration OAuth/Supabase puis réessayez.`
+    : 'La connexion Google a échoué. Vérifiez la configuration OAuth Google puis réessayez.');
 }
 
 if (typeof redirectIfLoggedIn === 'function') redirectIfLoggedIn();

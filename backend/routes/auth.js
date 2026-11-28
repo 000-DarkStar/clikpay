@@ -190,8 +190,11 @@ router.get(
       return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
     }
 
+    let failureStage = 'google_code';
+
     try {
       // Échanger le code contre un token d'accès
+      failureStage = 'google_exchange';
       const tokenResponse = await axios.post(
         `https://oauth2.googleapis.com/token`,
         null,
@@ -207,6 +210,7 @@ router.get(
       );
 
       const { access_token } = tokenResponse.data;
+      failureStage = 'google_profile';
 
       // Utiliser le token d'accès pour obtenir les informations de l'utilisateur
       const userResponse = await axios.get(
@@ -223,6 +227,7 @@ router.get(
         return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
       }
 
+      failureStage = 'database_profile';
       // Vérifier si l'utilisateur existe déjà dans la base de données
       let { data: user, error: findError } = await supabase
         .from('users').select('*').eq('email', googleUser.email).maybeSingle();
@@ -238,8 +243,8 @@ router.get(
         const result = await supabase.from('users').update({
           google_id: googleUser.id,
           pseudo: user.pseudo || googleUser.name || googleUser.email.split('@')[0],
-          first_name: googleUser.given_name,
-          last_name: googleUser.family_name,
+          first_name: googleUser.given_name || user.pseudo || googleUser.name,
+          last_name: googleUser.family_name || '',
           avatar_url: googleUser.picture,
           email_verified: true,
           last_login: new Date().toISOString()
@@ -248,12 +253,13 @@ router.get(
         user = result.data;
       } else {
         // Créer un nouvel utilisateur
+        const googlePseudo = googleUser.name || googleUser.email.split('@')[0];
         const result = await supabase.from('users').insert({
           google_id: googleUser.id,
-          pseudo: googleUser.name,
+          pseudo: googlePseudo,
           email: googleUser.email,
-          first_name: googleUser.given_name,
-          last_name: googleUser.family_name,
+          first_name: googleUser.given_name || googlePseudo,
+          last_name: googleUser.family_name || '',
           avatar_url: googleUser.picture,
           email_verified: true,
           created_at: new Date().toISOString(),
@@ -264,11 +270,12 @@ router.get(
       }
 
       // Générer le token JWT
+      failureStage = 'jwt_generation';
       const token = generateToken(user);
       res.redirect(`${FRONTEND_URL}/auth/callback?token=${token}`);
     } catch (error) {
-      console.error('Google auth error:', error);
-      res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
+      console.error(`Google auth error [${failureStage}]:`, error?.response?.data || error);
+      res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed&reason=${failureStage}`);
     }
   }
 );
