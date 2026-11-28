@@ -8,6 +8,7 @@ import { supabase as publicSupabase, supabaseAdmin } from '../config/supabase.js
 import { verifyTurnstile } from '../middleware/turnstile.js';
 import { revokeToken, isTokenRevoked } from '../middleware/tokenBlacklist.js';
 import dotenv from 'dotenv';
+import axios from 'axios';
 
 dotenv.config();
 
@@ -183,37 +184,94 @@ router.get(
 // Route: Authentification Google - Callback
 router.get(
   '/google/callback',
-  (req, res) => {
+  async (req, res) => {
+    const { code } = req.query;
+    if (!code) {
+      return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
+    }
+
     try {
-      passport.authenticate('google', { session: false }, (error, user, info) => {
-        if (error || !user) {
-          console.error('Google callback rejected:', error || info || 'Utilisateur introuvable');
-          return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
+      // Échanger le code contre un token d'accès
+      const tokenResponse = await axios.post(
+        `https://oauth2.googleapis.com/token`,
+        null,
+        {
+          params: {
+            code,
+            client_id: process.env.GOOGLE_CLIENT_ID,
+            client_secret: process.env.GOOGLE_CLIENT_SECRET,
+            redirect_uri: process.env.GOOGLE_CALLBACK_URL || 'https://api.clikpay.fr/auth/google/callback',
+            grant_type: 'authorization_code'
+          }
+        }
+      );
+
+      const { access_token } = tokenResponse.data;
+
+      // Utiliser le token d'accès pour obtenir les informations de l'utilisateur
+      const userResponse = await axios.get(
+        `https://www.googleapis.com/oauth2/v2/userinfo`,
+        {
+          headers: {
+            Authorization: `Bearer ${access_token}`
+          }
+        }
+      );
+
+      const googleUser = userResponse.data;
+      if (!googleUser?.verified_email || !googleUser?.email) {
+        return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
+      }
+
+      // Vérifier si l'utilisateur existe déjà dans la base de données
+      let { data: user, error: findError } = await supabase
+        .from('users').select('*').eq('email', googleUser.email).maybeSingle();
+      if (findError) throw findError;
+
+      if (user) {
+        // Vérifier si le compte est suspendu
+        if (user.suspended) {
+          return res.redirect(`${FRONTEND_URL}/login.html?error=account_suspended`);
         }
 
-        try {
-          const token = generateToken(user);
-          return res.redirect(`${FRONTEND_URL}/auth/callback?token=${token}`);
-        } catch (tokenError) {
-          console.error('Google token generation error:', tokenError);
-          return res.redirect(`${FRONTEND_URL}/login.html?error=token_generation_failed`);
-        }
-      })(req, res, (middlewareError) => {
-        console.error('Google callback middleware error:', middlewareError);
-        return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
-      });
-    } catch (callbackError) {
-      console.error('Google callback exception:', callbackError);
-      return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
+        // Mettre à jour les informations de l'utilisateur
+        const result = await supabase.from('users').update({
+          google_id: googleUser.id,
+          pseudo: user.pseudo || googleUser.name || googleUser.email.split('@')[0],
+          first_name: googleUser.given_name,
+          last_name: googleUser.family_name,
+          avatar_url: googleUser.picture,
+          email_verified: true,
+          last_login: new Date().toISOString()
+        }).eq('id', user.id).select().single();
+        if (result.error) throw result.error;
+        user = result.data;
+      } else {
+        // Créer un nouvel utilisateur
+        const result = await supabase.from('users').insert({
+          google_id: googleUser.id,
+          pseudo: googleUser.name,
+          email: googleUser.email,
+          first_name: googleUser.given_name,
+          last_name: googleUser.family_name,
+          avatar_url: googleUser.picture,
+          email_verified: true,
+          created_at: new Date().toISOString(),
+          last_login: new Date().toISOString()
+        }).select().single();
+        if (result.error) throw result.error;
+        user = result.data;
+      }
+
+      // Générer le token JWT
+      const token = generateToken(user);
+      res.redirect(`${FRONTEND_URL}/auth/callback?token=${token}`);
+    } catch (error) {
+      console.error('Google auth error:', error);
+      res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
     }
   }
 );
-
-// Gestionnaire d'erreurs spécifique pour le callback Google
-router.use('/google/callback', (err, req, res, next) => {
-  console.error('Google callback route error:', err);
-  return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
-});
 
 // Route: finaliser une connexion Discord via Supabase
 router.post('/discord/session', async (req, res) => {
