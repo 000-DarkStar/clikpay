@@ -209,6 +209,12 @@ router.get(
   }
 );
 
+// Gestionnaire d'erreurs spécifique pour le callback Google
+router.use('/google/callback', (err, req, res, next) => {
+  console.error('Google callback route error:', err);
+  return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed`);
+});
+
 // Route: finaliser une connexion Discord via Supabase
 router.post('/discord/session', async (req, res) => {
   const accessToken = req.body?.supabaseAccessToken;
