@@ -14,6 +14,11 @@ dotenv.config();
 
 const router = express.Router();
 const supabase = supabaseAdmin || publicSupabase;
+
+if (!supabaseAdmin) {
+  console.warn('SUPABASE_SERVICE_ROLE_KEY is missing: privileged operations will fail');
+}
+
 const FRONTEND_URL = (process.env.FRONTEND_URL || 'https://www.clikpay.fr').replace(/\/$/, '');
 
 // Génération du JWT
@@ -193,6 +198,11 @@ router.get(
     let failureStage = 'google_code';
 
     try {
+      if (!supabaseAdmin) {
+        console.error('Google OAuth blocked: SUPABASE_SERVICE_ROLE_KEY is missing');
+        return res.redirect(`${FRONTEND_URL}/login.html?error=google_auth_failed&reason=server_config`);
+      }
+
       // Échanger le code contre un token d'accès
       failureStage = 'google_exchange';
       const tokenResponse = await axios.post(
